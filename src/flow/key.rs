@@ -12,11 +12,18 @@ pub struct FlowKey {
 
 impl FlowKey {
     pub fn from_packet(pkt: &ParsedPacket) -> Self {
+        let forward = (pkt.src_ip, pkt.src_port, pkt.dst_ip, pkt.dst_port);
+
+        let reverse = (pkt.dst_ip, pkt.dst_port, pkt.src_ip, pkt.src_port);
+
+        let (src_ip, src_port, dst_ip, dst_port) =
+            if forward <= reverse { forward } else { reverse };
+
         Self {
-            src_ip: pkt.src_ip,
-            dst_ip: pkt.dst_ip,
-            src_port: pkt.src_port,
-            dst_port: pkt.dst_port,
+            src_ip,
+            src_port,
+            dst_ip,
+            dst_port,
             protocol: pkt.protocol,
         }
     }
