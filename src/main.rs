@@ -7,10 +7,10 @@ pub mod flow;
 pub mod parser;
 pub mod types;
 
+use crate::analysis::stats;
 use capture::live::LiveCapture;
 use capture::source::PacketSource;
-
-use crate::analysis::stats;
+use std::time::{Duration, SystemTime};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = cli::Args::parse();
@@ -24,40 +24,44 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     let mut flow_table = flow::FlowTable::new();
-    let mut last_cleanup = std::time::SystemTime::now();
+    let mut last_cleanup = SystemTime::now();
 
     let max_packets = args.count as usize;
     let mut seen = 0usize;
 
     while seen < max_packets {
-        while seen < max_packets {
-            match source.next() {
-                Ok(Some(raw)) => {
-                    seen += 1;
+        match source.next() {
+            Ok(Some(raw)) => {
+                seen += 1;
 
-                    if let Some(parsed) = parser::parse(&raw) {
-                        flow_table.update(&parsed, raw.timestamp);
-                    }
-
-                    if let Ok(elapsed) = last_cleanup.elapsed() {
-                        if elapsed.as_secs() >= 5 {
-                            flow_table.cleanup(std::time::SystemTime::now());
-                            last_cleanup = std::time::SystemTime::now();
-                        }
-                    }
+                if let Some(parsed) = parser::parse(&raw) {
+                    flow_table.update(&parsed, raw.timestamp);
                 }
 
-                Ok(None) => continue,
-
-                Err(e) => {
-                    eprintln!("capture error: {e}");
-                    break;
+                // periodic cleanup
+                if let Ok(elapsed) = last_cleanup.elapsed() {
+                    if elapsed.as_secs() >= 5 {
+                        flow_table.cleanup(SystemTime::now());
+                        last_cleanup = SystemTime::now();
+                    }
                 }
+            }
+
+            Ok(None) => {
+                // no packet this poll; sleep briefly to avoid busy-wait
+                std::thread::sleep(Duration::from_millis(10));
+                continue;
+            }
+
+            Err(e) => {
+                eprintln!("capture error: {e}");
+                break;
             }
         }
     }
 
-    for (key, stats) in flow_table.iter() {
+    // Print remaining active flows
+    for (key, fstats) in flow_table.iter() {
         println!(
             "{}:{:?} -> {}:{:?} {:?} packets={} bytes={}",
             key.src_ip,
@@ -65,10 +69,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             key.dst_ip,
             key.dst_port,
             key.protocol,
-            stats.packet_count,
-            stats.total_bytes
+            fstats.packet_count,
+            fstats.total_bytes
         );
     }
+
     println!("\n=== Top Talkers ===");
     for (ip, bytes) in stats::top_communicators(&flow_table).iter().take(5) {
         println!("{ip} → {bytes} bytes");
