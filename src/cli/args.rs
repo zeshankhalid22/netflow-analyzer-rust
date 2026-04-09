@@ -11,4 +11,7 @@ pub struct Args {
 
     #[arg(short, long)]
     pub filter: Option<String>,
+
+    #[arg(long, default_value = "both")]
+    pub flow_view: String,
 }
