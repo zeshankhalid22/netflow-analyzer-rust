@@ -48,7 +48,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             Ok(None) => {
-                // no packet this poll; sleep briefly to avoid busy-wait
                 std::thread::sleep(Duration::from_millis(10));
                 continue;
             }
