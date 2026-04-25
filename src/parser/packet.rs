@@ -20,6 +20,7 @@ pub fn parse(raw: &RawPacket) -> Option<ParsedPacket> {
         _ => return None,
     };
 
+    let transport = sliced.transport?;
     let mut src_port = None;
     let mut dst_port = None;
     let protocol;
@@ -27,7 +28,7 @@ pub fn parse(raw: &RawPacket) -> Option<ParsedPacket> {
     let mut tcp_fin = false;
     let mut tcp_rst = false;
 
-    match sliced.transport? {
+    let app_payload_slice: &[u8] = match transport {
         TransportSlice::Tcp(tcp) => {
             protocol = Protocol::TCP;
 
@@ -37,21 +38,33 @@ pub fn parse(raw: &RawPacket) -> Option<ParsedPacket> {
             tcp_syn = tcp.syn();
             tcp_fin = tcp.fin();
             tcp_rst = tcp.rst();
+            tcp.payload()
         }
-
         TransportSlice::Udp(udp) => {
             protocol = Protocol::UDP;
 
             src_port = Some(udp.source_port());
             dst_port = Some(udp.destination_port());
+            udp.payload()
         }
 
         TransportSlice::Icmpv4(_) => {
             protocol = Protocol::ICMP;
+            &[]
         }
+        _ => return None, // skip unsupported protocols
+    };
 
-        _ => return None, // skip unsupported
-    }
+    // slice of application payload for enrichment
+    const MAX_APP_PAYLOAD: usize = 512;
+    let payload: Vec<u8> = {
+        let p = app_payload_slice;
+        if p.len() > MAX_APP_PAYLOAD {
+            p[..MAX_APP_PAYLOAD].to_vec()
+        } else {
+            p.to_vec()
+        }
+    };
 
     let app_protocol = match (protocol, src_port, dst_port) {
         (Protocol::UDP, Some(53), _) | (Protocol::UDP, _, Some(53)) => Some(AppProtocol::DNS),
@@ -72,5 +85,6 @@ pub fn parse(raw: &RawPacket) -> Option<ParsedPacket> {
         tcp_rst,
 
         app_protocol,
+        payload,
     })
 }
