@@ -7,7 +7,7 @@ pub enum AppProtocol {
     HTTP,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct ParsedPacket {
     pub src_ip: IpAddr,
     pub dst_ip: IpAddr,
@@ -21,4 +21,6 @@ pub struct ParsedPacket {
     pub tcp_rst: bool,
 
     pub app_protocol: Option<AppProtocol>,
+
+    pub payload: Vec<u8>,
 }
