@@ -19,8 +19,7 @@ impl LiveCapture {
             .timeout(100)
             .open()?;
 
-        let default_filter =
-            "(ip and not arp and not broadcast and not multicast) and (tcp or udp)";
+        let default_filter = "(ip and not arp and not broadcast and not multicast)";
         let final_filter = match filters {
             Some(user) => format!("({}) and ({})", default_filter, user),
             None => default_filter.to_string(),
